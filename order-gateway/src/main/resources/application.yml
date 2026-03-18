@@ -1,0 +1,59 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: order-gateway
+  
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      routes:
+        - id: order-service
+          uri: lb://order-service
+          predicates:
+            - Path=/api/order/**
+          filters:
+            - StripPrefix=1
+        
+        - id: inventory-service
+          uri: lb://inventory-service
+          predicates:
+            - Path=/api/inventory/**
+          filters:
+            - StripPrefix=1
+        
+        - id: payment-service
+          uri: lb://payment-service
+          predicates:
+            - Path=/api/payment/**
+          filters:
+            - StripPrefix=1
+    
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+        namespace: public
+        group: DEFAULT_GROUP
+    
+    sentinel:
+      transport:
+        dashboard: localhost:8080
+        port: 8718
+      gateway:
+        enabled: true
+        flow:
+          rules:
+            - resource: order-service
+              resourceMode: 1
+              count: 1000
+              intervalSec: 1
+              controlBehavior: 0
+              burst: 0
+
+logging:
+  level:
+    org.springframework.cloud.gateway: debug

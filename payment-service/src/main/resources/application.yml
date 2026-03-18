@@ -1,0 +1,33 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: payment-service
+  
+  # Redis配置
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: 
+      database: 0
+  
+  # Nacos配置
+  cloud:
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+        namespace: public
+        group: DEFAULT_GROUP
+    
+    # RocketMQ配置
+    rocketmq:
+      name-server: localhost:9876
+      producer:
+        group: payment-producer-group
+        send-message-timeout: 3000
+
+logging:
+  level:
+    com.alibaba.payment: debug

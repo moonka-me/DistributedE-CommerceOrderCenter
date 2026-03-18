@@ -1,0 +1,107 @@
+
+
+services:
+  # MySQL
+  mysql:
+    image: mysql:8.0
+    container_name: order-mysql
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: order_db
+    volumes:
+      - mysql_data:/var/lib/mysql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    networks:
+      - app-network
+
+  # Redis
+  redis:
+    image: redis:6.2
+    container_name: order-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+
+  # Nacos
+  nacos:
+    image: nacos/nacos-server:v2.2.3
+    container_name: nacos
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+    environment:
+      - MODE=standalone
+      - SPRING_DATASOURCE_PLATFORM=mysql
+      - MYSQL_SERVICE_HOST=mysql
+      - MYSQL_SERVICE_DB_NAME=nacos_config
+      - MYSQL_SERVICE_PORT=3306
+      - MYSQL_SERVICE_USER=root
+      - MYSQL_SERVICE_PASSWORD=root
+    volumes:
+      - ./conf/application.properties:/home/nacos/conf/application.properties
+      - nacos_data:/home/nacos/data
+    networks:
+      - app-network
+
+  # RocketMQ NameServer
+  rocketmq-nameserver:
+    image: apache/rocketmq:5.1.4
+    container_name: order-rocketmq-nameserver
+    ports:
+      - "9876:9876"
+    environment:
+      JAVA_OPT_EXT: "-server -Xms512m -Xmx512m"
+    command: sh mqnamesrv
+    volumes:
+      - rocketmq_nameserver_data:/home/rocketmq/logs
+
+  # RocketMQ Broker
+  rocketmq-broker:
+    image: apache/rocketmq:5.1.4
+    container_name: order-rocketmq-broker
+    ports:
+      - "10909:10909"
+      - "10911:10911"
+    environment:
+      NAMESRV_ADDR: rocketmq-nameserver:9876
+      JAVA_OPT_EXT: "-server -Xms512m -Xmx512m"
+    command: sh mqbroker -n rocketmq-nameserver:9876
+    depends_on:
+      - rocketmq-nameserver
+    volumes:
+      - rocketmq_broker_data:/home/rocketmq/logs
+
+  # RocketMQ Console
+  rocketmq-console:
+    image: styletang/rocketmq-console-ng:latest
+    container_name: order-rocketmq-console
+    ports:
+      - "8080:8080"
+    environment:
+      JAVA_OPTS: "-Drocketmq.namesrv.addr=rocketmq-nameserver:9876"
+    depends_on:
+      - rocketmq-nameserver
+
+volumes:
+  redis_data:
+    driver: local
+  mysql_data:
+    driver: local
+  nacos_data:
+    driver: local
+  rocketmq_nameserver_data:
+    driver: local
+  rocketmq_broker_data:
+    driver: local
+  seata_data:
+    driver: local
+
+
+networks:
+  app-network:
+    driver: bridge
+
