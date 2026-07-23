@@ -1,15 +1,25 @@
 package com.alibaba.payment.dto;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
-/**
- * 支付回调请求
- */
+import java.math.BigDecimal;
+
 @Data
 public class PaymentCallbackRequest {
+    @NotBlank(message = "orderNo must not be blank")
     private String orderNo;
+
+    @NotBlank(message = "paymentNo must not be blank")
     private String paymentNo;
-    private Integer paymentStatus; // 1-成功，0-失败
-    private Long paymentAmount;
+
+    @NotNull(message = "paymentStatus must not be null")
+    private Integer paymentStatus;
+
+    @NotNull(message = "paymentAmount must not be null")
+    private BigDecimal paymentAmount;
+
+    @NotBlank(message = "sign must not be blank")
     private String sign;
 }

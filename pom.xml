@@ -10,7 +10,7 @@
   <version>1.0.0</version>
   <packaging>pom</packaging>
   <name>Distributed E-Commerce Order Center</name>
-  <description>分布式电商订单中心 - 支撑百万级日订单量</description>
+  <description>Distributed e-commerce order center scaffold</description>
 
   <modules>
     <module>order-common</module>
@@ -35,11 +35,8 @@
     <shardingsphere.version>5.4.0</shardingsphere.version>
   </properties>
 
-  <!-- 依赖版本管理：只做版本声明，不实际引入依赖 -->
   <dependencyManagement>
     <dependencies>
-      <!-- 1. 核心生态版本管理（必须放在最前面） -->
-      <!-- Spring Boot 核心依赖管理 -->
       <dependency>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-dependencies</artifactId>
@@ -47,7 +44,6 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
-      <!-- Spring Cloud 依赖管理 -->
       <dependency>
         <groupId>org.springframework.cloud</groupId>
         <artifactId>spring-cloud-dependencies</artifactId>
@@ -55,7 +51,6 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
-      <!-- Spring Cloud Alibaba 依赖管理（自动包含 RocketMQ 等组件版本） -->
       <dependency>
         <groupId>com.alibaba.cloud</groupId>
         <artifactId>spring-cloud-alibaba-dependencies</artifactId>
@@ -63,33 +58,26 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
-
-      <!-- 2. 第三方组件版本管理（仅声明版本，子模块按需引入） -->
-      <!-- MyBatis Plus -->
       <dependency>
         <groupId>com.baomidou</groupId>
         <artifactId>mybatis-plus-boot-starter</artifactId>
         <version>${mybatis-plus.version}</version>
       </dependency>
-      <!-- Seata -->
       <dependency>
         <groupId>io.seata</groupId>
         <artifactId>seata-spring-boot-starter</artifactId>
         <version>${seata.version}</version>
       </dependency>
-      <!-- Druid（适配 Spring Boot 3.x 的坐标） -->
       <dependency>
         <groupId>com.alibaba</groupId>
         <artifactId>druid-spring-boot-3-starter</artifactId>
         <version>${druid.version}</version>
       </dependency>
-      <!-- Knife4j -->
       <dependency>
         <groupId>com.github.xiaoymin</groupId>
         <artifactId>knife4j-openapi3-spring-boot-starter</artifactId>
         <version>${knife4j.version}</version>
       </dependency>
-      <!-- ShardingSphere（Spring Boot Starter 版本） -->
       <dependency>
         <groupId>org.apache.shardingsphere</groupId>
         <artifactId>shardingsphere-jdbc-core-spring-boot-starter</artifactId>
@@ -98,7 +86,6 @@
     </dependencies>
   </dependencyManagement>
 
-  <!-- 3. 插件版本管理 -->
   <build>
     <pluginManagement>
       <plugins>
@@ -107,7 +94,6 @@
           <artifactId>spring-boot-maven-plugin</artifactId>
           <version>${spring-boot.version}</version>
         </plugin>
-        <!-- Maven 编译插件（指定 Java 版本） -->
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-compiler-plugin</artifactId>
@@ -117,6 +103,11 @@
             <target>${java.version}</target>
             <encoding>${project.build.sourceEncoding}</encoding>
           </configuration>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-surefire-plugin</artifactId>
+          <version>3.2.5</version>
         </plugin>
       </plugins>
     </pluginManagement>

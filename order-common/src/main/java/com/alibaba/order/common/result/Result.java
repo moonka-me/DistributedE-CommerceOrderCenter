@@ -1,11 +1,9 @@
 package com.alibaba.order.common.result;
 
 import lombok.Data;
+
 import java.io.Serializable;
 
-/**
- * 统一响应结果
- */
 @Data
 public class Result<T> implements Serializable {
     private static final long serialVersionUID = 1L;
@@ -24,11 +22,11 @@ public class Result<T> implements Serializable {
     }
 
     public static <T> Result<T> success() {
-        return new Result<>(200, "操作成功", null);
+        return new Result<>(200, "success", null);
     }
 
     public static <T> Result<T> success(T data) {
-        return new Result<>(200, "操作成功", data);
+        return new Result<>(200, "success", data);
     }
 
     public static <T> Result<T> success(String message, T data) {

@@ -1,26 +1,28 @@
 package com.alibaba.order.service;
 
+import com.alibaba.order.common.base.PageQuery;
+import com.alibaba.order.common.base.PageResult;
 import com.alibaba.order.dto.CreateOrderRequest;
+import com.alibaba.order.dto.PayOrderRequest;
+import com.alibaba.order.dto.RefundOrderRequest;
 import com.alibaba.order.entity.Order;
 
 public interface OrderService {
-    /**
-     * 创建订单
-     */
     Order createOrder(CreateOrderRequest request);
-    
-    /**
-     * 根据订单号查询订单
-     */
+
     Order getOrderByOrderNo(String orderNo);
-    
-    /**
-     * 根据订单ID查询订单
-     */
+
     Order getOrderById(Long orderId);
-    
-    /**
-     * 更新订单状态
-     */
-    void updateOrderStatus(String orderNo, Integer status);
+
+    PageResult<Order> pageOrders(PageQuery pageQuery);
+
+    void paySuccess(String orderNo, PayOrderRequest request);
+
+    void cancel(String orderNo, String requestId);
+
+    void applyRefund(String orderNo, RefundOrderRequest request);
+
+    void refundSuccess(String orderNo, RefundOrderRequest request);
+
+    int closeTimeoutOrders(int limit);
 }

@@ -4,24 +4,19 @@ server:
 spring:
   application:
     name: payment-service
-  
-  # Redis配置
+
   data:
     redis:
       host: localhost
       port: 6379
-      password: 
       database: 0
-  
-  # Nacos配置
+      timeout: 3000ms
+
   cloud:
     nacos:
       discovery:
+        enabled: false
         server-addr: localhost:8848
-        namespace: public
-        group: DEFAULT_GROUP
-    
-    # RocketMQ配置
     rocketmq:
       name-server: localhost:9876
       producer:
@@ -30,4 +25,9 @@ spring:
 
 logging:
   level:
-    com.alibaba.payment: debug
+    com.alibaba.payment: info
+
+payment:
+  signature:
+    # Replace in real deployments. Used only as the local scaffold default.
+    secret: dev-payment-secret

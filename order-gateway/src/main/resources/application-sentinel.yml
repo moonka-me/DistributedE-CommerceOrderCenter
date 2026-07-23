@@ -1,0 +1,21 @@
+spring:
+  cloud:
+    sentinel:
+      enabled: true
+      transport:
+        dashboard: localhost:8858
+        port: 8718
+      gateway:
+        enabled: true
+        flow:
+          rules:
+            - resource: order-service
+              resourceMode: 1
+              count: 500
+              intervalSec: 1
+              controlBehavior: 0
+            - resource: payment-service
+              resourceMode: 1
+              count: 300
+              intervalSec: 1
+              controlBehavior: 0

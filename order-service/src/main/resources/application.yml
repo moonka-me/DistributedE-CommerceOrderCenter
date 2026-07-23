@@ -2,14 +2,8 @@ server:
   port: 8081
 
 spring:
-  config:
-    import:
-      - nacos:order-service-dev.yml
   application:
     name: order-service
-  profiles:
-    active: dev
-  # 数据源配置
 
   datasource:
     type: com.alibaba.druid.pool.DruidDataSource
@@ -22,83 +16,29 @@ spring:
       min-idle: 5
       max-active: 20
       max-wait: 60000
-      time-between-eviction-runs-millis: 60000
-      min-evictable-idle-time-millis: 300000
       validation-query: SELECT 1
       test-while-idle: true
-      test-on-borrow: false
-      test-on-return: false
 
-  # Sharding-JDBC分库分表配置
-
-  shardingsphere:
-    datasource:
-      names: ds0
-      ds0:
-        type: com.alibaba.druid.pool.DruidDataSource
-        driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://localhost:3306/order_db?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai
-        username: root
-        password: root
-    rules:
-      sharding:
-        tables:
-          t_order:
-            actual-data-nodes: ds0.t_order_$->{0..1}
-            table-strategy:
-              standard:
-                sharding-column: order_id
-                sharding-algorithm-name: order-table-inline
-        sharding-algorithms:
-          order-table-inline:
-            type: INLINE
-            props:
-              algorithm-expression: t_order_$->{order_id % 2}
-    props:
-      sql-show: true
-
-
-  # Redis配置
   data:
     redis:
       host: localhost
       port: 6379
-      password: 
       database: 0
       timeout: 3000ms
-      lettuce:
-        pool:
-          max-active: 8
-          max-idle: 8
-          min-idle: 0
-  
-  # Nacos配置
+
   cloud:
     nacos:
       discovery:
+        enabled: false
         server-addr: localhost:8848
-        namespace: public
-        group: DEFAULT_GROUP
       config:
+        enabled: false
         server-addr: localhost:8848
-        file-extension: yml
-        namespace: public
-        group: DEFAULT_GROUP
-    
-    # Sentinel配置
     sentinel:
+      enabled: false
       transport:
-        dashboard: localhost:8080
+        dashboard: localhost:8858
         port: 8719
-      datasource:
-        flow:
-          nacos:
-            server-addr: localhost:8848
-            dataId: ${spring.application.name}-flow-rules
-            groupId: DEFAULT_GROUP
-            rule-type: flow
-    
-    # RocketMQ配置
     rocketmq:
       name-server: localhost:9876
       producer:
@@ -106,55 +46,58 @@ spring:
         send-message-timeout: 3000
         retry-times-when-send-failed: 2
 
-# MyBatis Plus配置
+order:
+  message:
+    # logging: no external MQ, useful for local scaffold.
+    # stream: use Spring Cloud Stream/RocketMQ through StreamBridgeMessagePublisher.
+    publisher: logging
+  dependency:
+    inventory:
+      # false means fail-fast for stock deduction, which is the safe production default.
+      fail-open: false
+      base-url: http://localhost:8082
+    coupon:
+      # true keeps the baseline usable without a coupon service.
+      fail-open: true
+      base-url: http://localhost:8084
+
 mybatis-plus:
   mapper-locations: classpath:mapper/*.xml
   type-aliases-package: com.alibaba.order.entity
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
   global-config:
     db-config:
-      id-type: auto
+      id-type: assign_id
       logic-delete-field: deleted
       logic-delete-value: 1
       logic-not-delete-value: 0
 
-# Seata配置
 seata:
-  enabled: true
+  enabled: false
   application-id: order-service
-  tx-service-group: my_test_tx_group
+  tx-service-group: order_tx_group
   config:
     type: nacos
     nacos:
       server-addr: localhost:8848
-      namespace: public
       group: SEATA_GROUP
   registry:
     type: nacos
     nacos:
       application: seata-server
       server-addr: localhost:8848
-      namespace: public
       group: SEATA_GROUP
 
-
-# Knife4j配置
 knife4j:
   enable: true
   openapi:
-    title: 订单服务API文档
-    description: 分布式电商订单中心 - 订单服务
+    title: Order Service API
+    description: Reusable baseline order service
     version: 1.0.0
-    contact:
-      name: Alibaba
-      email: order@alibaba.com
 
-# 日志配置
 logging:
   level:
-    com.alibaba.order: debug
-    org.springframework.cloud: info
+    com.alibaba.order: info
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{50} - %msg%n"
