@@ -32,13 +32,15 @@ public abstract class BaseService<T> {
     }
 
     public PageResult<T> page(PageQuery pageQuery) {
-        IPage<T> page = mapper().selectPage(Page.of(pageQuery.getPageNo(), pageQuery.getPageSize()), query());
+        long pageNo = Math.max(1, pageQuery.getPageNo());
+        long pageSize = Math.min(200, Math.max(1, pageQuery.getPageSize()));
+        IPage<T> page = mapper().selectPage(Page.of(pageNo, pageSize), query());
         return PageResult.of(page.getRecords(), page.getTotal(), page.getCurrent(), page.getSize());
     }
 
     protected void applyDataPermission(QueryWrapper<T> wrapper) {
-        DataPermissionContext.Scope scope = DataPermissionContext.get();
-        if (scope == null || scope.isIgnoreDataPermission()) {
+        DataPermissionContext.Scope scope = DataPermissionContext.require();
+        if (scope.isSystemScope()) {
             return;
         }
         if (scope.getTenantId() != null) {

@@ -1,0 +1,2 @@
+com.alibaba.order.common.config.OrderCommonWebAutoConfiguration
+com.alibaba.order.common.config.DataPermissionMybatisConfig

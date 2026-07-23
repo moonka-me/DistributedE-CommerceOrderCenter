@@ -4,34 +4,38 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.util.StringUtils;
+import com.alibaba.order.common.exception.BusinessException;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
 public class DataPermissionFilter extends OncePerRequestFilter {
-    private static final String TENANT_HEADER = "X-Tenant-Id";
-    private static final String USER_HEADER = "X-User-Id";
+    private final DataScopeProvider dataScopeProvider;
+    private final HandlerExceptionResolver exceptionResolver;
+
+    public DataPermissionFilter(DataScopeProvider dataScopeProvider) {
+        this(dataScopeProvider, null);
+    }
+
+    public DataPermissionFilter(DataScopeProvider dataScopeProvider, HandlerExceptionResolver exceptionResolver) {
+        this.dataScopeProvider = dataScopeProvider;
+        this.exceptionResolver = exceptionResolver;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
         throws ServletException, IOException {
         try {
-            DataPermissionContext.set(DataPermissionContext.Scope.builder()
-                .tenantId(parseLong(request.getHeader(TENANT_HEADER)))
-                .userId(parseLong(request.getHeader(USER_HEADER)))
-                .ignoreDataPermission(false)
-                .build());
+            DataPermissionContext.set(dataScopeProvider.getScope(request));
             filterChain.doFilter(request, response);
+        } catch (BusinessException exception) {
+            if (exceptionResolver == null) {
+                throw exception;
+            }
+            exceptionResolver.resolveException(request, response, null, exception);
         } finally {
             DataPermissionContext.clear();
         }
-    }
-
-    private Long parseLong(String value) {
-        if (!StringUtils.hasText(value)) {
-            return null;
-        }
-        return Long.valueOf(value);
     }
 }
