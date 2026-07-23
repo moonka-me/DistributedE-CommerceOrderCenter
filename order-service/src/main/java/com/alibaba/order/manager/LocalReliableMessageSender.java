@@ -1,6 +1,7 @@
 package com.alibaba.order.manager;
 
 import com.alibaba.order.common.message.MessageStatus;
+import com.alibaba.order.common.message.MessageEnvelope;
 import com.alibaba.order.common.message.MessagePublisher;
 import com.alibaba.order.common.message.MessageType;
 import com.alibaba.order.common.message.ReliableMessageSender;
@@ -15,6 +16,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Slf4j
 @Component
@@ -52,7 +54,14 @@ public class LocalReliableMessageSender implements ReliableMessageSender {
 
     private void publish(LocalMessage message) {
         try {
-            messagePublisher.publish(message.getMsgType(), message.getBusinessKey(), message.getPayload());
+            messagePublisher.publish(MessageEnvelope.builder()
+                .messageId(message.getMsgId() == null ? null : String.valueOf(message.getMsgId()))
+                .messageType(MessageType.valueOf(message.getMsgType()))
+                .businessKey(message.getBusinessKey())
+                .tenantId(message.getTenantId())
+                .occurredAt(Instant.now())
+                .payload(message.getPayload())
+                .build());
             message.setStatus(MessageStatus.SENT.getCode());
             message.setLastError(null);
         } catch (RuntimeException ex) {

@@ -2,6 +2,7 @@ package com.alibaba.payment.service.impl;
 
 import com.alibaba.order.common.exception.BusinessException;
 import com.alibaba.order.common.idempotent.IdempotentService;
+import com.alibaba.order.common.idempotent.IdempotencyStore;
 import com.alibaba.payment.dto.PaymentCallbackRequest;
 import com.alibaba.payment.manager.OrderManager;
 import com.alibaba.payment.manager.PaymentSignatureVerifier;
@@ -33,17 +34,19 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         String idempotentKey = PAYMENT_CALLBACK_PREFIX + request.getOrderNo() + ":" + request.getPaymentNo();
-        if (!idempotentService.acquire(idempotentKey, IDEMPOTENT_TTL)) {
+        IdempotencyStore.Lease lease = idempotentService.tryAcquire(idempotentKey, IDEMPOTENT_TTL)
+            .orElse(null);
+        if (lease == null) {
             log.info("Duplicate payment callback ignored: orderNo={}, paymentNo={}", request.getOrderNo(), request.getPaymentNo());
             return;
         }
 
         try {
             orderManager.notifyPaySuccess(request, request.getOrderNo() + ":" + request.getPaymentNo());
-            idempotentService.markSuccess(idempotentKey, "SUCCESS", IDEMPOTENT_TTL);
+            idempotentService.markSuccess(lease, "SUCCESS", IDEMPOTENT_TTL);
             log.info("Payment callback handled: orderNo={}, paymentNo={}", request.getOrderNo(), request.getPaymentNo());
         } catch (RuntimeException ex) {
-            idempotentService.releaseOnFailure(idempotentKey);
+            idempotentService.release(lease);
             throw ex;
         }
     }

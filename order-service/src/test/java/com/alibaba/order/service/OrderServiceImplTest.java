@@ -21,6 +21,7 @@ import com.alibaba.order.mapper.OrderMapper;
 import com.alibaba.order.service.impl.OrderServiceImpl;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -54,6 +55,7 @@ class OrderServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        DataPermissionContext.set(DataPermissionContext.Scope.user(7L, 10L));
         when(eventHandler.supports(any())).thenReturn(true);
         doAnswer(invocation -> {
             Order order = invocation.getArgument(0);
@@ -87,6 +89,11 @@ class OrderServiceImplTest {
             List.of(new DefaultOrderBizStrategy()),
             List.of(eventHandler)
         );
+    }
+
+    @AfterEach
+    void tearDown() {
+        DataPermissionContext.clear();
     }
 
     @Test

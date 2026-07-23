@@ -4,6 +4,7 @@ import lombok.Getter;
 
 @Getter
 public enum OrderStatus {
+    CREATING(-1, "creating"),
     PENDING(0, "pending payment"),
     PAID(1, "paid"),
     SHIPPED(2, "shipped"),
@@ -11,7 +12,8 @@ public enum OrderStatus {
     REFUNDING(4, "refunding"),
     REFUNDED(5, "refunded"),
     CANCELLED(6, "cancelled"),
-    CLOSED(7, "closed");
+    CLOSED(7, "closed"),
+    CREATE_FAILED(8, "create failed");
 
     private final Integer code;
     private final String desc;

@@ -7,6 +7,7 @@ import com.alibaba.order.common.base.PageResult;
 import com.alibaba.order.common.constant.OrderStatus;
 import com.alibaba.order.common.exception.BusinessException;
 import com.alibaba.order.common.idempotent.IdempotentService;
+import com.alibaba.order.common.idempotent.IdempotencyStore;
 import com.alibaba.order.common.message.MessageType;
 import com.alibaba.order.common.statemachine.OrderEvent;
 import com.alibaba.order.common.statemachine.OrderStateMachine;
@@ -39,6 +40,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -82,11 +84,13 @@ public class OrderServiceImpl extends BaseService<Order> implements OrderService
     }
 
     private Order doCreateOrder(String idempotentKey, CreateOrderRequest request) {
-        if (!idempotentService.acquire(idempotentKey, IDEMPOTENT_TTL)) {
+        Optional<IdempotencyStore.Lease> acquiredLease = idempotentService.tryAcquire(idempotentKey, IDEMPOTENT_TTL);
+        if (acquiredLease.isEmpty()) {
             return idempotentService.getResult(idempotentKey)
                 .map(this::getOrderByOrderNo)
                 .orElseThrow(() -> new BusinessException("Order creation is processing, please retry later"));
         }
+        IdempotencyStore.Lease lease = acquiredLease.orElseThrow();
 
         try {
             String orderNo = "ORD" + idGenerator.nextId();
@@ -111,11 +115,11 @@ public class OrderServiceImpl extends BaseService<Order> implements OrderService
             ));
             strategy.afterCreated(createContext);
 
-            idempotentService.markSuccess(idempotentKey, orderNo, IDEMPOTENT_TTL);
+            idempotentService.markSuccess(lease, orderNo, IDEMPOTENT_TTL);
             log.info("Order created: orderNo={}, userId={}", orderNo, request.getUserId());
             return order;
         } catch (RuntimeException ex) {
-            idempotentService.releaseOnFailure(idempotentKey);
+            idempotentService.release(lease);
             throw ex;
         }
     }
@@ -213,14 +217,16 @@ public class OrderServiceImpl extends BaseService<Order> implements OrderService
     }
 
     private void runIdempotently(String idempotentKey, Runnable action, String result) {
-        if (!idempotentService.acquire(idempotentKey, IDEMPOTENT_TTL)) {
+        Optional<IdempotencyStore.Lease> acquiredLease = idempotentService.tryAcquire(idempotentKey, IDEMPOTENT_TTL);
+        if (acquiredLease.isEmpty()) {
             return;
         }
+        IdempotencyStore.Lease lease = acquiredLease.orElseThrow();
         try {
             action.run();
-            idempotentService.markSuccess(idempotentKey, result, IDEMPOTENT_TTL);
+            idempotentService.markSuccess(lease, result, IDEMPOTENT_TTL);
         } catch (RuntimeException ex) {
-            idempotentService.releaseOnFailure(idempotentKey);
+            idempotentService.release(lease);
             throw ex;
         }
     }

@@ -6,7 +6,9 @@ import lombok.Getter;
 public enum MessageStatus {
     INIT(0),
     SENT(1),
-    FAILED(2);
+    FAILED(2),
+    SENDING(3),
+    DEAD(4);
 
     private final int code;
 

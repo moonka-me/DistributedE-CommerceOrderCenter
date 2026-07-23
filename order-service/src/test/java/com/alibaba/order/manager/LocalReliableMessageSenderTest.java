@@ -1,6 +1,7 @@
 package com.alibaba.order.manager;
 
 import com.alibaba.order.common.message.MessagePublisher;
+import com.alibaba.order.common.message.MessageEnvelope;
 import com.alibaba.order.common.message.MessageStatus;
 import com.alibaba.order.common.message.MessageType;
 import com.alibaba.order.entity.LocalMessage;
@@ -46,7 +47,10 @@ class LocalReliableMessageSenderTest {
         ArgumentCaptor<LocalMessage> updatedCaptor = ArgumentCaptor.forClass(LocalMessage.class);
         verify(localMessageMapper).insert(insertedCaptor.capture());
         verify(localMessageMapper).updateById(updatedCaptor.capture());
-        verify(messagePublisher).publish(eq("ORDER_CREATED"), eq("ORD-1"), any());
+        ArgumentCaptor<MessageEnvelope> envelopeCaptor = ArgumentCaptor.forClass(MessageEnvelope.class);
+        verify(messagePublisher).publish(envelopeCaptor.capture());
+        assertEquals(MessageType.ORDER_CREATED, envelopeCaptor.getValue().getMessageType());
+        assertEquals("ORD-1", envelopeCaptor.getValue().getBusinessKey());
 
         LocalMessage inserted = insertedCaptor.getValue();
         assertEquals(MessageType.ORDER_CREATED.name(), inserted.getMsgType());
@@ -57,13 +61,24 @@ class LocalReliableMessageSenderTest {
     }
 
     @Test
+    void shouldPublishEnvelopeThroughNewMessageContract() {
+        sender.saveAndPublish(MessageType.ORDER_CREATED, "ORD-1", Map.of("orderNo", "ORD-1"));
+
+        ArgumentCaptor<MessageEnvelope> envelopeCaptor = ArgumentCaptor.forClass(MessageEnvelope.class);
+        verify(messagePublisher).publish(envelopeCaptor.capture());
+        assertEquals(MessageType.ORDER_CREATED, envelopeCaptor.getValue().getMessageType());
+        assertEquals("ORD-1", envelopeCaptor.getValue().getBusinessKey());
+        assertEquals("{\"orderNo\":\"ORD-1\"}", envelopeCaptor.getValue().getPayload());
+    }
+
+    @Test
     void shouldPublishOnlyAfterTransactionCommitWhenSynchronizationActive() {
         TransactionSynchronizationManager.initSynchronization();
         try {
             sender.saveAndPublish(MessageType.ORDER_CREATED, "ORD-1", Map.of("orderNo", "ORD-1"));
 
             verify(localMessageMapper).insert(any(LocalMessage.class));
-            verify(messagePublisher, never()).publish(any(), any(), any());
+            verify(messagePublisher, never()).publish(any(MessageEnvelope.class));
             verify(localMessageMapper, never()).updateById(any(LocalMessage.class));
 
             List<TransactionSynchronization> synchronizations =
@@ -72,7 +87,7 @@ class LocalReliableMessageSenderTest {
 
             synchronizations.get(0).afterCommit();
 
-            verify(messagePublisher).publish(eq("ORDER_CREATED"), eq("ORD-1"), any());
+            verify(messagePublisher).publish(any(MessageEnvelope.class));
             verify(localMessageMapper).updateById(any(LocalMessage.class));
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
@@ -82,7 +97,7 @@ class LocalReliableMessageSenderTest {
     @Test
     void shouldMarkFailedAndScheduleRetryWhenPublishFails() {
         doThrow(new RuntimeException("mq unavailable"))
-            .when(messagePublisher).publish(eq("ORDER_CREATED"), eq("ORD-1"), any());
+            .when(messagePublisher).publish(any(MessageEnvelope.class));
 
         sender.saveAndPublish(MessageType.ORDER_CREATED, "ORD-1", Map.of("orderNo", "ORD-1"));
 
@@ -109,7 +124,11 @@ class LocalReliableMessageSenderTest {
         int count = sender.compensateFailedMessages(100);
 
         assertEquals(1, count);
-        verify(messagePublisher).publish(MessageType.PAYMENT_PAID.name(), "ORD-1", "{\"orderNo\":\"ORD-1\"}");
+        ArgumentCaptor<MessageEnvelope> envelopeCaptor = ArgumentCaptor.forClass(MessageEnvelope.class);
+        verify(messagePublisher).publish(envelopeCaptor.capture());
+        assertEquals(MessageType.PAYMENT_PAID, envelopeCaptor.getValue().getMessageType());
+        assertEquals("ORD-1", envelopeCaptor.getValue().getBusinessKey());
+        assertEquals("{\"orderNo\":\"ORD-1\"}", envelopeCaptor.getValue().getPayload());
         verify(localMessageMapper, times(1)).updateById(failed);
         assertEquals(MessageStatus.SENT.getCode(), failed.getStatus());
         assertNull(failed.getLastError());

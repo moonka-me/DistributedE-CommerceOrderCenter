@@ -1,35 +1,81 @@
 package com.alibaba.order.common.idempotent;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
-@RequiredArgsConstructor
 public class IdempotentService {
-    private static final String PROCESSING = "PROCESSING";
+    private final IdempotencyStore store;
+    private final ThreadLocal<Map<String, IdempotencyStore.Lease>> legacyLeases =
+        ThreadLocal.withInitial(HashMap::new);
 
-    private final StringRedisTemplate redisTemplate;
+    public IdempotentService(IdempotencyStore store) {
+        this.store = store;
+    }
 
-    public boolean acquire(String key, Duration ttl) {
-        Boolean locked = redisTemplate.opsForValue().setIfAbsent(key, PROCESSING, ttl);
-        return Boolean.TRUE.equals(locked);
+    public IdempotentService(StringRedisTemplate redisTemplate) {
+        this(new RedisIdempotencyStore(redisTemplate));
+    }
+
+    public Optional<IdempotencyStore.Lease> tryAcquire(String key, Duration ttl) {
+        return store.tryAcquire(key, ttl);
     }
 
     public Optional<String> getResult(String key) {
-        String value = redisTemplate.opsForValue().get(key);
-        if (value == null || PROCESSING.equals(value)) {
-            return Optional.empty();
-        }
-        return Optional.of(value);
+        return store.getResult(key);
     }
 
+    public void markSuccess(IdempotencyStore.Lease lease, String result, Duration ttl) {
+        store.markSuccess(lease, result, ttl);
+    }
+
+    public boolean release(IdempotencyStore.Lease lease) {
+        return store.release(lease);
+    }
+
+    /**
+     * Compatibility methods for callers being migrated to owner-aware leases.
+     * New command code should retain the returned Lease and use the overloads above.
+     * The compatibility lease is bound to the acquiring thread; asynchronous callers
+     * must use the owner-aware methods to preserve compare-owner semantics.
+     */
+    @Deprecated
+    public boolean acquire(String key, Duration ttl) {
+        Optional<IdempotencyStore.Lease> lease = tryAcquire(key, ttl);
+        lease.ifPresent(value -> legacyLeases.get().put(key, value));
+        return lease.isPresent();
+    }
+
+    @Deprecated
     public void markSuccess(String key, String result, Duration ttl) {
-        redisTemplate.opsForValue().set(key, result, ttl);
+        IdempotencyStore.Lease lease = findLegacyLease(key);
+        if (lease != null) {
+            markSuccess(lease, result, ttl);
+            removeLegacyLease(key);
+        }
     }
 
+    @Deprecated
     public void releaseOnFailure(String key) {
-        redisTemplate.delete(key);
+        IdempotencyStore.Lease lease = findLegacyLease(key);
+        if (lease != null) {
+            release(lease);
+            removeLegacyLease(key);
+        }
+    }
+
+    private IdempotencyStore.Lease findLegacyLease(String key) {
+        return legacyLeases.get().get(key);
+    }
+
+    private void removeLegacyLease(String key) {
+        Map<String, IdempotencyStore.Lease> leases = legacyLeases.get();
+        leases.remove(key);
+        if (leases.isEmpty()) {
+            legacyLeases.remove();
+        }
     }
 }
