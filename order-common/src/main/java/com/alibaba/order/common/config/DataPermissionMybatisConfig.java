@@ -29,9 +29,11 @@ import java.util.Set;
 @ConditionalOnClass({MybatisPlusInterceptor.class, SqlSessionFactory.class})
 public class DataPermissionMybatisConfig {
     public static final Set<String> DEFAULT_TENANT_OWNED_TABLES = Set.of(
-        "orders", "t_order", "t_order_item", "t_order_log", "t_order_archive", "t_local_msg");
+        "orders", "t_order", "t_order_item", "t_order_log", "t_order_archive", "t_local_msg",
+        "t_inventory_reservation", "t_user_coupon", "t_coupon_lock");
     public static final Set<String> DEFAULT_USER_OWNED_TABLES = Set.of(
-        "orders", "t_order", "t_order_item", "t_order_log", "t_order_archive");
+        "orders", "t_order", "t_order_item", "t_order_log", "t_order_archive",
+        "t_user_coupon", "t_coupon_lock");
 
     private final Set<String> tenantOwnedTables;
     private final Set<String> userOwnedTables;

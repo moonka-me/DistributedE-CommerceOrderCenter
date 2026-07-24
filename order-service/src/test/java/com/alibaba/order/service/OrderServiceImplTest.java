@@ -138,6 +138,13 @@ class OrderServiceImplTest {
     }
 
     @Test
+    void shouldSkipCouponManagerWhenNoCouponIsSelected() {
+        orderService.createOrder(createRequest("REQ-NO-COUPON"));
+
+        verify(couponManager, never()).lockCoupon(anyString(), anyLong());
+    }
+
+    @Test
     void shouldRejectStaleStatusUpdateWithoutSideEffects() {
         Order order = orderService.createOrder(createRequest("REQ-CREATE-CONFLICT"));
         when(orderMapper.transition(anyLong(), anyString(), anyInt(), anyInt(), anyInt(),

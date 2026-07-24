@@ -171,3 +171,48 @@ INSERT INTO t_inventory (product_id, total_stock, available_stock, locked_stock)
 (1002, 2000, 2000, 0),
 (1003, 500, 500, 0)
 ON DUPLICATE KEY UPDATE total_stock=VALUES(total_stock), available_stock=VALUES(available_stock);
+
+CREATE DATABASE IF NOT EXISTS coupon_db DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+USE coupon_db;
+
+CREATE TABLE IF NOT EXISTS t_user_coupon (
+    user_coupon_id BIGINT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL COMMENT 'tenant id',
+    coupon_id BIGINT NOT NULL COMMENT 'coupon id',
+    user_id BIGINT NOT NULL COMMENT 'owner user id',
+    discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT 'discount amount',
+    minimum_spend DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT 'minimum spend',
+    valid_from DATETIME COMMENT 'validity start',
+    valid_until DATETIME COMMENT 'validity end',
+    state VARCHAR(16) NOT NULL COMMENT 'coupon state',
+    version INT NOT NULL DEFAULT 0 COMMENT 'optimistic lock version',
+    create_user_id BIGINT COMMENT 'created by',
+    update_user_id BIGINT COMMENT 'updated by',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted TINYINT NOT NULL DEFAULT 0 COMMENT 'logic delete flag',
+    UNIQUE KEY uk_user_coupon_owner (tenant_id, user_id, coupon_id),
+    INDEX idx_user_coupon_state (tenant_id, user_id, state)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='user-owned coupon';
+
+CREATE TABLE IF NOT EXISTS t_coupon_lock (
+    lock_id BIGINT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL COMMENT 'tenant id',
+    coupon_id BIGINT NOT NULL COMMENT 'coupon id',
+    user_id BIGINT NOT NULL COMMENT 'owner user id',
+    order_no VARCHAR(64) NOT NULL COMMENT 'order number',
+    request_id VARCHAR(64) NOT NULL COMMENT 'lock request id',
+    request_hash CHAR(64) NOT NULL COMMENT 'canonical lock payload hash',
+    expire_time DATETIME NOT NULL COMMENT 'lock expiry time',
+    state VARCHAR(16) NOT NULL COMMENT 'lock state',
+    version INT NOT NULL DEFAULT 0 COMMENT 'optimistic lock version',
+    create_user_id BIGINT COMMENT 'created by',
+    update_user_id BIGINT COMMENT 'updated by',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted TINYINT NOT NULL DEFAULT 0 COMMENT 'logic delete flag',
+    UNIQUE KEY uk_coupon_lock_order (tenant_id, coupon_id, order_no),
+    INDEX idx_coupon_lock_expire (state, expire_time),
+    INDEX idx_coupon_lock_owner (tenant_id, user_id, coupon_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='order-scoped coupon lock';
