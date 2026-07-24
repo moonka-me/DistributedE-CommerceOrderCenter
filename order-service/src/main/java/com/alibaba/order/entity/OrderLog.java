@@ -15,10 +15,13 @@ public class OrderLog extends BaseEntity {
     private Long logId;
 
     private String orderNo;
+    private Long userId;
+    private String requestId;
     private Integer fromStatus;
     private Integer toStatus;
     private String event;
     private String operatorType;
     private String operatorId;
     private String remark;
+    private String traceId;
 }

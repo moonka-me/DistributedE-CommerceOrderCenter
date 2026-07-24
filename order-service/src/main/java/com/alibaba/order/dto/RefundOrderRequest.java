@@ -1,5 +1,6 @@
 package com.alibaba.order.dto;
 
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -12,6 +13,7 @@ public class RefundOrderRequest {
     private String refundNo;
 
     @NotNull(message = "refundAmount must not be null")
+    @DecimalMin(value = "0.01", message = "refundAmount must be greater than 0")
     private BigDecimal refundAmount;
 
     @NotBlank(message = "requestId must not be blank")

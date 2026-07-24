@@ -1,5 +1,7 @@
 package com.alibaba.order.manager;
 
+import com.alibaba.order.common.config.TraceIdFilter;
+import com.alibaba.order.common.context.DataPermissionContext;
 import com.alibaba.order.common.message.MessageStatus;
 import com.alibaba.order.common.message.MessageEnvelope;
 import com.alibaba.order.common.message.MessagePublisher;
@@ -11,12 +13,14 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.time.Instant;
+import java.util.UUID;
 
 @Slf4j
 @Component
@@ -28,15 +32,28 @@ public class LocalReliableMessageSender implements ReliableMessageSender {
 
     @Override
     public void saveAndPublish(MessageType messageType, String businessKey, Object payload) {
+        LocalDateTime now = LocalDateTime.now();
         LocalMessage message = new LocalMessage();
+        message.setMessageId(UUID.randomUUID().toString());
+        message.setDedupKey(messageType.name() + ":" + businessKey);
+        message.setDestination(messageType.name());
         message.setMsgType(messageType.name());
         message.setBusinessKey(businessKey);
+        message.setAggregateVersion(0L);
+        message.setTraceId(MDC.get(TraceIdFilter.MDC_KEY));
         message.setPayload(toJson(payload));
         message.setStatus(MessageStatus.INIT.getCode());
         message.setRetryCount(0);
-        message.setNextRetryTime(LocalDateTime.now());
-        message.setCreateTime(LocalDateTime.now());
-        message.setUpdateTime(LocalDateTime.now());
+        message.setNextRetryTime(now);
+        message.setVersion(0);
+        DataPermissionContext.Scope scope = DataPermissionContext.get();
+        if (scope != null && !scope.isSystemScope()) {
+            message.setTenantId(scope.getTenantId());
+            message.setCreateUserId(scope.getUserId());
+            message.setUpdateUserId(scope.getUserId());
+        }
+        message.setCreateTime(now);
+        message.setUpdateTime(now);
         message.setDeleted(0);
         localMessageMapper.insert(message);
         publishAfterCommit(message);
@@ -55,10 +72,12 @@ public class LocalReliableMessageSender implements ReliableMessageSender {
     private void publish(LocalMessage message) {
         try {
             messagePublisher.publish(MessageEnvelope.builder()
-                .messageId(message.getMsgId() == null ? null : String.valueOf(message.getMsgId()))
+                .messageId(message.getMessageId())
                 .messageType(MessageType.valueOf(message.getMsgType()))
                 .businessKey(message.getBusinessKey())
                 .tenantId(message.getTenantId())
+                .aggregateVersion(message.getAggregateVersion())
+                .traceId(message.getTraceId())
                 .occurredAt(Instant.now())
                 .payload(message.getPayload())
                 .build());

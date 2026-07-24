@@ -7,6 +7,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
+import java.math.BigDecimal;
+
 @Component
 @RequiredArgsConstructor
 public class OrderManager {
@@ -15,6 +17,7 @@ public class OrderManager {
     public void notifyPaySuccess(PaymentCallbackRequest request, String requestId) {
         PayOrderRequest payOrderRequest = new PayOrderRequest();
         payOrderRequest.setPaymentNo(request.getPaymentNo());
+        payOrderRequest.setPaymentAmount(request.getPaymentAmount());
         payOrderRequest.setRequestId(requestId);
         try {
             restTemplate.postForObject(
@@ -31,6 +34,7 @@ public class OrderManager {
     @Data
     static class PayOrderRequest {
         private String paymentNo;
+        private BigDecimal paymentAmount;
         private String requestId;
     }
 }

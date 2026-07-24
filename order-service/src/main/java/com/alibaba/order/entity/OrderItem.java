@@ -18,6 +18,7 @@ public class OrderItem extends BaseEntity {
 
     private Long orderId;
     private String orderNo;
+    private Long userId;
     private Long productId;
     private String productName;
     private Integer quantity;

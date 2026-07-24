@@ -4,7 +4,9 @@ import com.alibaba.order.common.base.BaseService;
 import com.alibaba.order.common.base.OrderTx;
 import com.alibaba.order.common.base.PageQuery;
 import com.alibaba.order.common.base.PageResult;
+import com.alibaba.order.common.config.TraceIdFilter;
 import com.alibaba.order.common.constant.OrderStatus;
+import com.alibaba.order.common.context.DataPermissionContext;
 import com.alibaba.order.common.exception.BusinessException;
 import com.alibaba.order.common.idempotent.IdempotentService;
 import com.alibaba.order.common.idempotent.IdempotencyStore;
@@ -12,6 +14,7 @@ import com.alibaba.order.common.message.MessageType;
 import com.alibaba.order.common.statemachine.OrderEvent;
 import com.alibaba.order.common.statemachine.OrderStateMachine;
 import com.alibaba.order.common.util.SnowflakeIdGenerator;
+import com.alibaba.order.dto.CreateOrderItemRequest;
 import com.alibaba.order.dto.CreateOrderRequest;
 import com.alibaba.order.dto.PayOrderRequest;
 import com.alibaba.order.dto.RefundOrderRequest;
@@ -32,10 +35,10 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -102,21 +105,24 @@ public class OrderServiceImpl extends BaseService<Order> implements OrderService
             OrderBizStrategy strategy = resolveStrategy(createContext);
             strategy.beforeCreate(createContext);
 
-            inventoryManager.deduct(request.getProductId(), request.getQuantity());
-            couponManager.lockCoupon(orderNo, request.getUserId());
+            request.getItems().forEach(item -> inventoryManager.deduct(item.getProductId(), item.getQuantity()));
+            if (request.getCouponId() != null) {
+                couponManager.lockCoupon(orderNo, order.getUserId());
+            }
             orderMapper.insert(order);
-            orderItemMapper.insert(buildOrderItem(order, request));
-            appendLog(orderNo, null, OrderStatus.PENDING, "CREATE", "SYSTEM", null, "order created");
+            request.getItems().forEach(item -> orderItemMapper.insert(buildOrderItem(order, item)));
+            appendLog(order, null, OrderStatus.PENDING, "CREATE", request.getRequestId(),
+                "SYSTEM", null, "order created");
 
             publishEvent(MessageType.ORDER_CREATED, orderNo, order, Map.of(
                 "orderNo", orderNo,
-                "userId", request.getUserId(),
-                "payAmount", request.getTotalAmount()
+                "userId", order.getUserId(),
+                "payAmount", order.getPayAmount()
             ));
             strategy.afterCreated(createContext);
 
             idempotentService.markSuccess(lease, orderNo, IDEMPOTENT_TTL);
-            log.info("Order created: orderNo={}, userId={}", orderNo, request.getUserId());
+            log.info("Order created: orderNo={}, userId={}", orderNo, order.getUserId());
             return order;
         } catch (RuntimeException ex) {
             idempotentService.release(lease);
@@ -149,7 +155,8 @@ public class OrderServiceImpl extends BaseService<Order> implements OrderService
         runIdempotently(PAY_IDEMPOTENT_PREFIX + request.getRequestId(), () -> {
             Order order = requireOrder(orderNo);
             OrderStatus nextStatus = orderStateMachine.transit(OrderStatus.fromCode(order.getStatus()), OrderEvent.PAY_SUCCESS);
-            changeStatus(order, nextStatus, "PAY_SUCCESS", "PAYMENT", request.getPaymentNo(), "payment callback succeeded");
+            changeStatus(order, nextStatus, "PAY_SUCCESS", request.getRequestId(),
+                "PAYMENT", request.getPaymentNo(), "payment callback succeeded");
             publishEvent(MessageType.PAYMENT_PAID, orderNo, order, Map.of(
                 "orderNo", orderNo,
                 "paymentNo", request.getPaymentNo()
@@ -163,9 +170,12 @@ public class OrderServiceImpl extends BaseService<Order> implements OrderService
         runIdempotently(CANCEL_IDEMPOTENT_PREFIX + requestId, () -> {
             Order order = requireOrder(orderNo);
             OrderStatus nextStatus = orderStateMachine.transit(OrderStatus.fromCode(order.getStatus()), OrderEvent.CANCEL);
-            changeStatus(order, nextStatus, "CANCEL", "USER", String.valueOf(order.getUserId()), "order cancelled by user");
-            inventoryManager.release(order.getProductId(), order.getQuantity());
-            couponManager.releaseCoupon(orderNo, order.getUserId());
+            changeStatus(order, nextStatus, "CANCEL", requestId,
+                "USER", String.valueOf(order.getUserId()), "order cancelled by user");
+            releaseInventory(order);
+            if (order.getCouponId() != null) {
+                couponManager.releaseCoupon(orderNo, order.getUserId());
+            }
             publishEvent(MessageType.ORDER_CANCELLED, orderNo, order, Map.of("orderNo", orderNo));
         }, orderNo);
     }
@@ -176,7 +186,8 @@ public class OrderServiceImpl extends BaseService<Order> implements OrderService
         runIdempotently(REFUND_APPLY_IDEMPOTENT_PREFIX + request.getRequestId(), () -> {
             Order order = requireOrder(orderNo);
             OrderStatus nextStatus = orderStateMachine.transit(OrderStatus.fromCode(order.getStatus()), OrderEvent.REFUND_APPLY);
-            changeStatus(order, nextStatus, "REFUND_APPLY", "USER", String.valueOf(order.getUserId()), request.getReason());
+            changeStatus(order, nextStatus, "REFUND_APPLY", request.getRequestId(),
+                "USER", String.valueOf(order.getUserId()), request.getReason());
             publishEvent(MessageType.REFUND_REQUESTED, orderNo, order, Map.of(
                 "orderNo", orderNo,
                 "refundNo", request.getRefundNo(),
@@ -191,8 +202,9 @@ public class OrderServiceImpl extends BaseService<Order> implements OrderService
         runIdempotently(REFUND_SUCCESS_IDEMPOTENT_PREFIX + request.getRequestId(), () -> {
             Order order = requireOrder(orderNo);
             OrderStatus nextStatus = orderStateMachine.transit(OrderStatus.fromCode(order.getStatus()), OrderEvent.REFUND_SUCCESS);
-            changeStatus(order, nextStatus, "REFUND_SUCCESS", "REFUND", request.getRefundNo(), "refund succeeded");
-            inventoryManager.release(order.getProductId(), order.getQuantity());
+            changeStatus(order, nextStatus, "REFUND_SUCCESS", request.getRequestId(),
+                "REFUND", request.getRefundNo(), "refund succeeded");
+            releaseInventory(order);
             publishEvent(MessageType.REFUND_SUCCEEDED, orderNo, order, Map.of(
                 "orderNo", orderNo,
                 "refundNo", request.getRefundNo(),
@@ -207,9 +219,12 @@ public class OrderServiceImpl extends BaseService<Order> implements OrderService
         int closed = 0;
         for (Order order : orderMapper.selectTimeoutPending(LocalDateTime.now(), limit)) {
             OrderStatus nextStatus = orderStateMachine.transit(OrderStatus.fromCode(order.getStatus()), OrderEvent.TIMEOUT_CLOSE);
-            changeStatus(order, nextStatus, "TIMEOUT_CLOSE", "SYSTEM", null, "payment timeout closed");
-            inventoryManager.release(order.getProductId(), order.getQuantity());
-            couponManager.releaseCoupon(order.getOrderNo(), order.getUserId());
+            changeStatus(order, nextStatus, "TIMEOUT_CLOSE", "TIMEOUT-" + order.getOrderNo(),
+                "SYSTEM", null, "payment timeout closed");
+            releaseInventory(order);
+            if (order.getCouponId() != null) {
+                couponManager.releaseCoupon(order.getOrderNo(), order.getUserId());
+            }
             publishEvent(MessageType.ORDER_CLOSED, order.getOrderNo(), order, Map.of("orderNo", order.getOrderNo()));
             closed++;
         }
@@ -240,74 +255,104 @@ public class OrderServiceImpl extends BaseService<Order> implements OrderService
     }
 
     private Order buildOrder(String orderNo, CreateOrderRequest request) {
+        if (request.getItems() == null || request.getItems().isEmpty()) {
+            throw new BusinessException("Order items must not be empty");
+        }
+        DataPermissionContext.Scope scope = DataPermissionContext.require();
         LocalDateTime now = LocalDateTime.now();
+        BigDecimal totalAmount = request.getItems().stream()
+            .map(item -> item.getSalePrice().multiply(BigDecimal.valueOf(item.getQuantity())))
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
         Order order = new Order();
         order.setOrderNo(orderNo);
-        order.setTenantId(0L);
-        order.setUserId(request.getUserId());
+        order.setTenantId(scope.getTenantId());
+        order.setUserId(scope.getUserId());
         order.setChannel(request.getChannel());
-        order.setProductId(request.getProductId());
-        order.setQuantity(request.getQuantity());
-        order.setTotalAmount(request.getTotalAmount());
-        order.setPayAmount(request.getTotalAmount());
+        order.setCreateRequestId(request.getRequestId());
+        order.setRequestHash(request.canonicalHash());
+        order.setCouponId(request.getCouponId());
+        order.setTotalAmount(totalAmount);
+        order.setDiscountAmount(BigDecimal.ZERO);
+        order.setPayAmount(totalAmount);
         order.setStatus(OrderStatus.PENDING.getCode());
         order.setAddress(request.getAddress());
         order.setRemark(request.getRemark());
         order.setPayExpireTime(now.plusMinutes(30));
-        order.setCreateUserId(request.getUserId());
-        order.setUpdateUserId(request.getUserId());
+        order.setVersion(0);
+        order.setCreateUserId(scope.getUserId());
+        order.setUpdateUserId(scope.getUserId());
         order.setCreateTime(now);
         order.setUpdateTime(now);
         order.setDeleted(0);
         return order;
     }
 
-    private OrderItem buildOrderItem(Order order, CreateOrderRequest request) {
+    private OrderItem buildOrderItem(Order order, CreateOrderItemRequest request) {
         LocalDateTime now = LocalDateTime.now();
         OrderItem item = new OrderItem();
         item.setOrderId(order.getOrderId());
         item.setOrderNo(order.getOrderNo());
         item.setTenantId(order.getTenantId());
+        item.setUserId(order.getUserId());
         item.setProductId(request.getProductId());
         item.setProductName(request.getProductName());
         item.setQuantity(request.getQuantity());
-        item.setSalePrice(request.getTotalAmount().divide(BigDecimal.valueOf(request.getQuantity()), 2, RoundingMode.HALF_UP));
-        item.setPayAmount(request.getTotalAmount());
-        item.setCreateUserId(request.getUserId());
-        item.setUpdateUserId(request.getUserId());
+        item.setSalePrice(request.getSalePrice());
+        item.setPayAmount(request.getSalePrice().multiply(BigDecimal.valueOf(request.getQuantity())));
+        item.setCreateUserId(order.getUserId());
+        item.setUpdateUserId(order.getUserId());
         item.setCreateTime(now);
         item.setUpdateTime(now);
         item.setDeleted(0);
         return item;
     }
 
-    private void changeStatus(Order order, OrderStatus nextStatus, String event, String operatorType, String operatorId, String remark) {
+    private void changeStatus(Order order, OrderStatus nextStatus, String event, String requestId,
+                              String operatorType, String operatorId, String remark) {
         OrderStatus from = OrderStatus.fromCode(order.getStatus());
         LocalDateTime updateTime = LocalDateTime.now();
-        int updated = orderMapper.updateStatusIfCurrent(order.getOrderNo(), from.getCode(), nextStatus.getCode(), updateTime);
+        int updated = orderMapper.transition(order.getTenantId(), order.getOrderNo(), from.getCode(),
+            nextStatus.getCode(), order.getVersion(), updateTime);
         if (updated == 0) {
             throw new BusinessException("Order status changed concurrently: " + order.getOrderNo());
         }
         order.setStatus(nextStatus.getCode());
+        order.setVersion(order.getVersion() + 1);
         order.setUpdateTime(updateTime);
-        appendLog(order.getOrderNo(), from, nextStatus, event, operatorType, operatorId, remark);
+        appendLog(order, from, nextStatus, event, requestId, operatorType, operatorId, remark);
     }
 
-    private void appendLog(String orderNo, OrderStatus from, OrderStatus to, String event, String operatorType, String operatorId, String remark) {
+    private void appendLog(Order order, OrderStatus from, OrderStatus to, String event, String requestId,
+                           String operatorType, String operatorId, String remark) {
         LocalDateTime now = LocalDateTime.now();
         OrderLog logRecord = new OrderLog();
-        logRecord.setOrderNo(orderNo);
+        logRecord.setOrderNo(order.getOrderNo());
+        logRecord.setUserId(order.getUserId());
+        logRecord.setRequestId(requestId);
         logRecord.setFromStatus(from == null ? null : from.getCode());
         logRecord.setToStatus(to.getCode());
         logRecord.setEvent(event);
         logRecord.setOperatorType(operatorType);
         logRecord.setOperatorId(operatorId);
         logRecord.setRemark(remark);
-        logRecord.setTenantId(0L);
+        logRecord.setTraceId(MDC.get(TraceIdFilter.MDC_KEY));
+        logRecord.setTenantId(order.getTenantId());
+        logRecord.setCreateUserId(order.getUserId());
+        logRecord.setUpdateUserId(order.getUserId());
         logRecord.setCreateTime(now);
         logRecord.setUpdateTime(now);
         logRecord.setDeleted(0);
         orderLogMapper.insert(logRecord);
+    }
+
+    private void releaseInventory(Order order) {
+        List<OrderItem> items = orderItemMapper.selectList(new QueryWrapper<OrderItem>()
+            .eq("tenant_id", order.getTenantId())
+            .eq("order_no", order.getOrderNo())
+            .eq("deleted", 0));
+        if (items != null) {
+            items.forEach(item -> inventoryManager.release(item.getProductId(), item.getQuantity()));
+        }
     }
 
     private OrderBizStrategy resolveStrategy(OrderCreateContext context) {

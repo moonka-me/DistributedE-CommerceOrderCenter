@@ -53,8 +53,14 @@ class LocalReliableMessageSenderTest {
         assertEquals("ORD-1", envelopeCaptor.getValue().getBusinessKey());
 
         LocalMessage inserted = insertedCaptor.getValue();
+        assertNotNull(inserted.getMessageId());
+        assertEquals("ORDER_CREATED:ORD-1", inserted.getDedupKey());
+        assertEquals("ORDER_CREATED", inserted.getDestination());
+        assertEquals(0L, inserted.getAggregateVersion());
+        assertEquals(0, inserted.getVersion());
         assertEquals(MessageType.ORDER_CREATED.name(), inserted.getMsgType());
         assertEquals("ORD-1", inserted.getBusinessKey());
+        assertEquals(inserted.getMessageId(), envelopeCaptor.getValue().getMessageId());
         assertEquals(MessageStatus.SENT.getCode(), updatedCaptor.getValue().getStatus());
         assertEquals(0, updatedCaptor.getValue().getRetryCount());
         assertNull(updatedCaptor.getValue().getLastError());

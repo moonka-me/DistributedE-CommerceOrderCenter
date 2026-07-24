@@ -5,6 +5,7 @@ import com.alibaba.order.common.context.DataPermissionContext;
 import com.alibaba.order.common.exception.BusinessException;
 import com.alibaba.order.common.statemachine.OrderStateMachine;
 import com.alibaba.order.common.util.SnowflakeIdGenerator;
+import com.alibaba.order.dto.CreateOrderItemRequest;
 import com.alibaba.order.dto.CreateOrderRequest;
 import com.alibaba.order.dto.PayOrderRequest;
 import com.alibaba.order.dto.RefundOrderRequest;
@@ -35,6 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -64,16 +67,18 @@ class OrderServiceImplTest {
             return 1;
         }).when(orderMapper).insert(any(Order.class));
         when(orderMapper.selectOne(any())).thenAnswer(invocation -> persistedOrder);
-        when(orderMapper.updateStatusIfCurrent(any(), anyInt(), anyInt(), any(LocalDateTime.class))).thenAnswer(invocation -> {
-            String orderNo = invocation.getArgument(0);
-            Integer currentStatus = invocation.getArgument(1);
-            Integer nextStatus = invocation.getArgument(2);
+        when(orderMapper.transition(anyLong(), anyString(), anyInt(), anyInt(), anyInt(),
+            any(LocalDateTime.class))).thenAnswer(invocation -> {
+            Long tenantId = invocation.getArgument(0);
+            String orderNo = invocation.getArgument(1);
+            Integer currentStatus = invocation.getArgument(2);
+            Integer expectedVersion = invocation.getArgument(4);
             if (persistedOrder == null || !persistedOrder.getOrderNo().equals(orderNo)
-                || !persistedOrder.getStatus().equals(currentStatus)) {
+                || !persistedOrder.getTenantId().equals(tenantId)
+                || !persistedOrder.getStatus().equals(currentStatus)
+                || !persistedOrder.getVersion().equals(expectedVersion)) {
                 return 0;
             }
-            persistedOrder.setStatus(nextStatus);
-            persistedOrder.setUpdateTime(invocation.getArgument(3));
             return 1;
         });
 
@@ -103,6 +108,7 @@ class OrderServiceImplTest {
 
         PayOrderRequest payRequest = new PayOrderRequest();
         payRequest.setPaymentNo("PAY-1");
+        payRequest.setPaymentAmount(new BigDecimal("20.00"));
         payRequest.setRequestId("REQ-PAY-1");
         orderService.paySuccess(order.getOrderNo(), payRequest);
         assertEquals(OrderStatus.PAID.getCode(), persistedOrder.getStatus());
@@ -134,10 +140,12 @@ class OrderServiceImplTest {
     @Test
     void shouldRejectStaleStatusUpdateWithoutSideEffects() {
         Order order = orderService.createOrder(createRequest("REQ-CREATE-CONFLICT"));
-        when(orderMapper.updateStatusIfCurrent(any(), anyInt(), anyInt(), any(LocalDateTime.class))).thenReturn(0);
+        when(orderMapper.transition(anyLong(), anyString(), anyInt(), anyInt(), anyInt(),
+            any(LocalDateTime.class))).thenReturn(0);
 
         PayOrderRequest payRequest = new PayOrderRequest();
         payRequest.setPaymentNo("PAY-CONFLICT");
+        payRequest.setPaymentAmount(new BigDecimal("20.00"));
         payRequest.setRequestId("REQ-PAY-CONFLICT");
 
         assertThrows(BusinessException.class, () -> orderService.paySuccess(order.getOrderNo(), payRequest));
@@ -196,12 +204,13 @@ class OrderServiceImplTest {
 
     private CreateOrderRequest createRequest(String requestId) {
         CreateOrderRequest request = new CreateOrderRequest();
-        request.setUserId(10L);
         request.setChannel("MINI_APP");
-        request.setProductId(1001L);
-        request.setProductName("Test Product");
-        request.setQuantity(2);
-        request.setTotalAmount(new BigDecimal("20.00"));
+        CreateOrderItemRequest item = new CreateOrderItemRequest();
+        item.setProductId(1001L);
+        item.setProductName("Test Product");
+        item.setQuantity(2);
+        item.setSalePrice(new BigDecimal("10.00"));
+        request.setItems(List.of(item));
         request.setAddress("test address");
         request.setRequestId(requestId);
         return request;

@@ -4,6 +4,7 @@ import com.alibaba.order.common.base.BaseEntity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.Version;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -20,12 +21,19 @@ public class Order extends BaseEntity {
     private String orderNo;
     private Long userId;
     private String channel;
-    private Long productId;
-    private Integer quantity;
+    private String createRequestId;
+    private String requestHash;
+    private Long couponId;
     private BigDecimal totalAmount;
+    private BigDecimal discountAmount;
     private BigDecimal payAmount;
     private Integer status;
+    private String paymentNo;
     private String address;
     private String remark;
     private LocalDateTime payExpireTime;
+    private String closeReason;
+
+    @Version
+    private Integer version;
 }

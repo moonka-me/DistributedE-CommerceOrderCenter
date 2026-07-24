@@ -25,8 +25,8 @@ public class OrderController {
 
     @PostMapping("/create")
     public Result<Order> createOrder(@Valid @RequestBody CreateOrderRequest request) {
-        log.info("Create order request: userId={}, productId={}, quantity={}",
-            request.getUserId(), request.getProductId(), request.getQuantity());
+        log.info("Create order request: requestId={}, channel={}, itemCount={}",
+            request.getRequestId(), request.getChannel(), request.getItems().size());
         return Result.success("order created", orderService.createOrder(request));
     }
 
