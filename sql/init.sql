@@ -146,6 +146,26 @@ CREATE TABLE IF NOT EXISTS t_inventory (
     INDEX idx_product_id (product_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='inventory table';
 
+CREATE TABLE IF NOT EXISTS t_inventory_reservation (
+    reservation_id BIGINT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL COMMENT 'tenant id',
+    order_no VARCHAR(64) NOT NULL COMMENT 'order number',
+    product_id BIGINT NOT NULL COMMENT 'product id',
+    quantity INT NOT NULL COMMENT 'reserved quantity',
+    request_id VARCHAR(64) NOT NULL COMMENT 'reserve request id',
+    request_hash CHAR(64) NOT NULL COMMENT 'canonical reservation payload hash',
+    expire_time DATETIME NOT NULL COMMENT 'reservation expiry time',
+    state VARCHAR(16) NOT NULL COMMENT 'reservation state',
+    version INT NOT NULL DEFAULT 0 COMMENT 'optimistic lock version',
+    create_user_id BIGINT COMMENT 'created by',
+    update_user_id BIGINT COMMENT 'updated by',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted TINYINT NOT NULL DEFAULT 0 COMMENT 'logic delete flag',
+    UNIQUE KEY uk_inventory_reservation_order_product (tenant_id, order_no, product_id),
+    INDEX idx_inventory_reservation_expire (state, expire_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='order-scoped inventory reservation';
+
 INSERT INTO t_inventory (product_id, total_stock, available_stock, locked_stock) VALUES
 (1001, 1000, 1000, 0),
 (1002, 2000, 2000, 0),

@@ -8,27 +8,38 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface InventoryMapper extends BaseMapper<Inventory> {
-    
-    /**
-     * 扣减库存
-     */
     @Update("UPDATE t_inventory SET available_stock = available_stock - #{quantity}, " +
-            "locked_stock = locked_stock + #{quantity}, update_time = NOW() " +
-            "WHERE product_id = #{productId} AND available_stock >= #{quantity}")
-    int deductStock(@Param("productId") Long productId, @Param("quantity") Integer quantity);
-    
-    /**
-     * 确认扣减库存（从锁定库存转为已扣减）
-     */
+        "locked_stock = locked_stock + #{quantity}, update_time = NOW() " +
+        "WHERE product_id = #{productId} AND available_stock >= #{quantity}")
+    int reserveStock(@Param("productId") Long productId, @Param("quantity") Integer quantity);
+
     @Update("UPDATE t_inventory SET locked_stock = locked_stock - #{quantity}, " +
-            "update_time = NOW() WHERE product_id = #{productId} AND locked_stock >= #{quantity}")
-    int confirmDeductStock(@Param("productId") Long productId, @Param("quantity") Integer quantity);
-    
-    /**
-     * 回滚库存
-     */
+        "update_time = NOW() WHERE product_id = #{productId} AND locked_stock >= #{quantity}")
+    int confirmStock(@Param("productId") Long productId, @Param("quantity") Integer quantity);
+
     @Update("UPDATE t_inventory SET available_stock = available_stock + #{quantity}, " +
-            "locked_stock = locked_stock - #{quantity}, update_time = NOW() " +
-            "WHERE product_id = #{productId} AND locked_stock >= #{quantity}")
+        "locked_stock = locked_stock - #{quantity}, update_time = NOW() " +
+        "WHERE product_id = #{productId} AND locked_stock >= #{quantity}")
+    int releaseReservedStock(@Param("productId") Long productId,
+                             @Param("quantity") Integer quantity);
+
+    @Update("UPDATE t_inventory SET available_stock = available_stock + #{quantity}, " +
+        "update_time = NOW() WHERE product_id = #{productId}")
+    int restockConfirmed(@Param("productId") Long productId, @Param("quantity") Integer quantity);
+
+    // Legacy product-scoped operations remain until order callers migrate to reservations.
+    @Update("UPDATE t_inventory SET available_stock = available_stock - #{quantity}, " +
+        "locked_stock = locked_stock + #{quantity}, update_time = NOW() " +
+        "WHERE product_id = #{productId} AND available_stock >= #{quantity}")
+    int deductStock(@Param("productId") Long productId, @Param("quantity") Integer quantity);
+
+    @Update("UPDATE t_inventory SET locked_stock = locked_stock - #{quantity}, " +
+        "update_time = NOW() WHERE product_id = #{productId} AND locked_stock >= #{quantity}")
+    int confirmDeductStock(@Param("productId") Long productId,
+                           @Param("quantity") Integer quantity);
+
+    @Update("UPDATE t_inventory SET available_stock = available_stock + #{quantity}, " +
+        "locked_stock = locked_stock - #{quantity}, update_time = NOW() " +
+        "WHERE product_id = #{productId} AND locked_stock >= #{quantity}")
     int rollbackStock(@Param("productId") Long productId, @Param("quantity") Integer quantity);
 }
